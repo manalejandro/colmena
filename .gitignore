@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.env
+var/
+backups/
+.colmena-demo/
+*.log
+.DS_Store

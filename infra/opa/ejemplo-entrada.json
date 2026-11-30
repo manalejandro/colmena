@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/core/transactions"
+  },
+  "context": {
+    "zone": "dmz",
+    "chain_depth": 0
+  },
+  "mtls": {
+    "verified": true
+  },
+  "token": {
+    "sub": "svc-nucleo",
+    "ttl_seconds": 120,
+    "mfa_verified": true,
+    "scopes": ["core:transactions:read"]
+  }
+}

@@ -1,0 +1,272 @@
+# ---------------------------------------------------------------------------
+# Colmena v2.0 — V1 Aislamiento (POL-COL-01)
+#
+# Microsegmentación deny-by-default en Kubernetes:
+#   * Nada entra ni sale sin una regla explícita.
+#   * El núcleo solo acepta tráfico del proxy de inspección por 8443 (mTLS).
+#   * El núcleo solo habla con la base de datos cifrada por 5432.
+#   * Los sandboxes de agentes no tienen egreso a Internet (solo DNS interno).
+#   * El plano de administración OOB vive en otro namespace y otra red.
+#
+# Aplicar:
+#   kubectl apply -f infra/k8s/networkpolicy.yaml
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: core-financiero
+  labels:
+    zone: nucleo
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: api-gateway-verificado
+  labels:
+    zone: dmz
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentes-sandbox
+  labels:
+    zone: sandbox
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colmena-oob
+  labels:
+    zone: oob
+---
+# 1) Línea base: todo el namespace del núcleo nace cerrado.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-default-deny
+  namespace: core-financiero
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2) Núcleo crítico: solo el proxy de inspección entra por 8443.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-aislamiento-nucleo
+  namespace: core-financiero
+spec:
+  podSelector:
+    matchLabels:
+      tier: nucleo-critico
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              zone: dmz
+          podSelector:
+            matchLabels:
+              role: proxy-inspeccion
+      ports:
+        - protocol: TCP
+          port: 8443
+    # Métricas internas para el recolector del hexágono.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              zone: nucleo
+          podSelector:
+            matchLabels:
+              role: observabilidad
+      ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    # Única salida permitida: base de datos cifrada.
+    - to:
+        - podSelector:
+            matchLabels:
+              role: base-datos-cifrada
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Resolución DNS interna (necesaria para Service discovery).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 3) Base de datos: solo el núcleo puede hablarle.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-base-datos-cifrada
+  namespace: core-financiero
+spec:
+  podSelector:
+    matchLabels:
+      role: base-datos-cifrada
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              tier: nucleo-critico
+      ports:
+        - protocol: TCP
+          port: 5432
+  egress: []
+---
+# 4) Proxy de inspección: recibe del ingress y habla con el núcleo.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-proxy-inspeccion
+  namespace: api-gateway-verificado
+spec:
+  podSelector:
+    matchLabels:
+      role: proxy-inspeccion
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8443
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              zone: nucleo
+          podSelector:
+            matchLabels:
+              tier: nucleo-critico
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 5) Sandboxes de agentes: Default Deny Egress. Solo DNS; sin Internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-sandbox-egress-deny
+  namespace: agentes-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      colmena.io/sandbox: "true"
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 6) Plano OOB: aislado de DMZ y núcleo; solo la red de operación entra.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: colmena-oob-solo-operacion
+  namespace: colmena-oob
+spec:
+  podSelector:
+    matchLabels:
+      app: colmena-oob
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.99.0.0/24
+            # La red de operación nunca se anuncia por BGP ni VPN de agentes.
+      ports:
+        - protocol: TCP
+          port: 9443
+  egress:
+    # El OOB habla con la API interna para activar el Kill Switch.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              zone: nucleo
+          podSelector:
+            matchLabels:
+              app: colmena-api
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 7) Cilium/Calico opcional: bloquea también metadata cloud desde sandboxes.
+#    Si tu CNI soporta CiliumNetworkPolicy, aplícala además de la NetworkPolicy.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: colmena-sandbox-deny-metadata
+  namespace: agentes-sandbox
+spec:
+  endpointSelector:
+    matchLabels:
+      colmena.io/sandbox: "true"
+  egressDeny:
+    - toCIDR:
+        - 169.254.169.254/32
+        - 100.100.100.200/32
+    - toEntities:
+        - world
