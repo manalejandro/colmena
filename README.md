@@ -1,14 +1,21 @@
-# ⬡ Colmena v2.0
+# ⬡ Colmena
 
 **Defensa hexagonal contra enjambres de agentes de IA autónomos.**
+
+**Licencia:** MIT.
 
 Colmena no intenta ganar una carrera de velocidad contra un enjambre. Cambia la
 economía del ataque: aísla, exige identidad criptográfica, detecta coordinación,
 introduce fricción y conserva la capacidad de cortar el sistema fuera de banda.
 
-Este repositorio es la **implementación funcional completa** de los seis
-vértices descritos en `sistema_colmena-v2.txt`, con API HTTP, CLI, tests
-deterministas, demostración end-to-end y artefactos de infraestructura.
+Este repositorio es una **implementación de referencia** de los seis vértices
+de Colmena. Incluye una API HTTP, una CLI de operación, tests deterministas, una
+demostración end-to-end y artefactos de infraestructura para Kubernetes, NGINX,
+OPA, AWS y Cloudflare.
+
+> La intención es que el diseño sea fácil de leer, ejecutar y adaptar. No es un
+> producto llave en mano: las decisiones de despliegue, las claves reales y los
+> proveedores externos quedan en manos de quien opera el sistema.
 
 ---
 
@@ -22,7 +29,7 @@ cp .env.example .env          # ajusta secretos
 npm run dev                   # API en http://127.0.0.1:8443
 ```
 
-Verificación completa:
+Comprobación completa:
 
 ```bash
 npm run typecheck             # TypeScript estricto
@@ -32,10 +39,22 @@ npm run demo                  # recorrido de los 6 vértices
 npm run cli -- status         # estado consolidado del hexágono
 ```
 
-> En `development`/`test` los secretos que falten se generan aleatoriamente y
-> `COLMENA_DEMO_MODE` está activo por defecto. En `production` el proceso
-> **se niega a arrancar** sin `COLMENA_TOKEN_SECRET` y `COLMENA_OOB_SECRET`
-> (mínimo 16 caracteres), y el modo demo se desactiva.
+En `development` y `test` los secretos que falten se generan aleatoriamente y
+`COLMENA_DEMO_MODE` está activo por defecto. En `production` el proceso **se
+niega a arrancar** sin `COLMENA_TOKEN_SECRET` y `COLMENA_OOB_SECRET` (mínimo 16
+caracteres), y el modo demo se desactiva.
+
+---
+
+## Qué hay dentro
+
+| Pieza | Para qué sirve |
+| --- | --- |
+| `src/` | Implementación de los seis vértices, API HTTP, middleware y CLI. |
+| `tests/` | Pruebas deterministas con `FakeClock` y `silentLogger`. |
+| `infra/` | Kubernetes, OPA, NGINX, Terraform AWS y Terraform Cloudflare. |
+| `docs/` | Arquitectura, playbooks de operación y auto-auditoría. |
+| `scripts/` | Demostración y procedimientos fuera de banda. |
 
 ---
 
@@ -49,6 +68,8 @@ npm run cli -- status         # estado consolidado del hexágono
 | **V4 Fricción y Límites** | No se bloquea de inmediato: se encarece. Token bucket multinivel, cuota de errores, PoW y tarpit. | `src/vertices/v4-friction/` |
 | **V5 Resiliencia** | 3-2-1-1-0: tres copias, dos medios, una offsite, una inmutable, cero errores de verificación. | `src/vertices/v5-resilience/` |
 | **V6 Kill Switch** | Corte por niveles desde un plano fuera de banda, independiente del plano de control de los agentes. | `src/vertices/v6-kill-switch/` |
+
+> Los identificadores `V1`–`V6` nombran los vértices de la arquitectura.
 
 ### Orden de aplicación por petición
 
@@ -135,8 +156,8 @@ actual: el servicio en ejecución lo detecta en el siguiente sondeo
 
 ## Scripts fuera de banda
 
-Los dos procedimientos de la especificación están implementados como scripts
-ejecutables y **no dependen del plano de control de los agentes**:
+Los dos procedimientos críticos están implementados como scripts ejecutables y
+**no dependen del plano de control de los agentes**:
 
 ```bash
 # Paso 1 del Kill Switch L2: rota la clave de firma y revoca todas las sesiones.
@@ -156,7 +177,8 @@ los playbooks: en Colmena la rotación **siempre** es forzosa e inmediata.
 
 ## Configuración
 
-Todas las variables están documentadas en `.env.example`. Las clave:
+Todas las variables están documentadas en `.env.example`. Estas son las
+principales:
 
 | Variable | Por defecto | Efecto |
 | --- | --- | --- |
@@ -191,9 +213,10 @@ Todas las variables están documentadas en `.env.example`. Las clave:
 
 El proveedor Cloudflare toma el token de `CLOUDFLARE_API_TOKEN`. Los IDs de
 cuenta y zona se pasan como variables no secretas (`TF_VAR_cloudflare_account_id`
-y `TF_VAR_cloudflare_zone_id`) o se descubren por nombre; nunca se versionan
-credenciales. Consulta `infra/README.md` para los comandos de validación y el
-contrato de mTLS/fallback.
+y `TF_VAR_cloudflare_zone_id`) o se descubren por nombre. La zona DNS
+(`cloudflare_zone_name`) y el hostname público (`cloudflare_hostname`) son
+variables distintas; nunca se versionan credenciales. Consulta `infra/README.md`
+para los comandos de validación y el contrato de mTLS/fallback.
 
 ---
 
@@ -208,7 +231,7 @@ Cobertura por vértice:
 | Fichero | Qué prueba |
 | --- | --- |
 | `tests/token-service.test.ts` | TTL, firma, manipulación, rotación y revocación. |
-| `tests/policy-engine.test.ts` | mTLS, MFA, scopes, zonas, delegación, deny-by-default. |
+| `tests/policy-engine.test.ts` | mTLS, MFA, scopes, zonas, delegación y deny-by-default. |
 | `tests/swarm-detector.test.ts` | Ráfagas, entropía, subredes/ASN y transiciones de acción. |
 | `tests/friction.test.ts` | Token bucket, cuota de errores, PoW y tarpit. |
 | `tests/isolation.test.ts` | Flujos permitidos/denegados y cuarentena. |
@@ -219,6 +242,18 @@ Cobertura por vértice:
 
 Los tests usan `FakeClock` y `silentLogger`: son deterministas y no dependen de
 la hora real ni de la red.
+
+---
+
+## Documentación
+
+- `docs/ARQUITECTURA.md` — modelo de confianza, flujo de una petición y detalle
+  de cada vértice.
+- `docs/PLAYBOOKS.md` — procedimientos de operación para incidentes, rotación,
+  backups y Kill Switch.
+- `docs/AUTO-AUDITORIA.md` — evidencias verificables de las garantías del
+  sistema.
+- `infra/README.md` — inventario de infraestructura y validación local.
 
 ---
 
@@ -257,10 +292,23 @@ tests/                      Vitest
 5. **Corte fuera de banda.** El Kill Switch no depende de la API que protege.
 6. **Inmutabilidad verificable.** Las copias se firman, se cifran y se verifican.
 
+---
+
 ## Limitaciones conocidas
 
 - El WORM, el mTLS y el PoW son **implementaciones locales de referencia**. En
-  producción se apoyan en S3 Object Lock, una CA real y un WAF.
+  producción se apoyan en S3 Object Lock, una CA real y el borde
+  Cloudflare/NGINX. Terraform cubre los controles de borde documentados; el PoW
+  de aplicación no se implementa en Terraform.
 - La auditoría es un fichero encadenado, no un ledger distribuido. Para
   multi-réplica hace falta un servicio de logs inmutable externo.
 - El modo demo confía en cabeceras de pasarela; está desactivado en producción.
+- El despliegue real necesita credenciales y una revisión de capacidad de los
+  proveedores externos. Los tests y `terraform validate` no sustituyen un
+  `plan`/`apply` controlado.
+
+---
+
+## Licencia
+
+MIT. Consulta el fichero `LICENSE` para el texto completo.

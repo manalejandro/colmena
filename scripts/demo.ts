@@ -1,5 +1,5 @@
 /**
- * Demostración end-to-end de Colmena v2.0.
+ * Demostración end-to-end de Colmena.
  *
  * Recorre los seis vértices con peticiones HTTP reales contra la app Express
  * (sin abrir puertos, vía supertest) y muestra por consola cada decisión.
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   const app = createApp(services);
 
   process.stdout.write(
-    '\n\x1b[35m⬡ COLMENA v2.0\x1b[0m — defensa hexagonal contra enjambres de agentes\n',
+    '\n\x1b[35m⬡ COLMENA\x1b[0m — defensa hexagonal contra enjambres de agentes\n',
   );
   info('Directorio de estado', dir);
 

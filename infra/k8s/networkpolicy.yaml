@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — V1 Aislamiento (POL-COL-01)
+# Colmena — V1 Aislamiento (POL-COL-01)
 #
 # Microsegmentación deny-by-default en Kubernetes:
 #   * Nada entra ni sale sin una regla explícita.

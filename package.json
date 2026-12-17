@@ -1,6 +1,6 @@
 {
   "name": "colmena",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "description": "Defensa hexagonal contra enjambres de agentes de IA autónomos",
   "type": "module",
   "main": "dist/index.js",

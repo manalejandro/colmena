@@ -1,4 +1,4 @@
-# Playbooks de operación — Colmena v2.0
+# Playbooks de operación — Colmena
 
 Procedimientos para las situaciones que el sistema está diseñado para
 provocar. Cada playbook es ejecutable: comandos reales, criterios de decisión y

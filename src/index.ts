@@ -23,7 +23,7 @@ function main(): void {
   const app = createApp(services);
 
   const server = app.listen(config.port, () => {
-    logger.info('Colmena v2.0 escuchando', {
+    logger.info('Colmena escuchando', {
       port: config.port,
       env: config.env,
       demoMode: config.demoMode,
@@ -32,7 +32,7 @@ function main(): void {
     process.stdout.write(
       [
         '',
-        '  ⬡ COLMENA v2.0 — defensa hexagonal',
+        '  ⬡ COLMENA — defensa hexagonal',
         `  API:        http://localhost:${config.port}`,
         `  Health:     http://localhost:${config.port}/healthz`,
         `  Admin OOB:  http://localhost:${config.port}/admin/status`,

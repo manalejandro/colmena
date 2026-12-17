@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — Rotación de claves de firma de tokens (POL-COL-02 / V6-L2)
+# Colmena — Rotación de claves de firma de tokens (POL-COL-02 / V6-L2)
 #
 # Invalida al instante todas las sesiones y tokens de servicio emitidos con la
 # clave anterior. Se invoca desde el plano fuera de banda (OOB) y es el paso 1

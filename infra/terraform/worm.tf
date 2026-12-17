@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — V5 Resiliencia e Inmutabilidad (POL-COL-05)
+# Colmena — V5 Resiliencia e Inmutabilidad (POL-COL-05)
 #
 # Regla 3-2-1-1-0:
 #   * 3 copias      -> versión + réplica + retención WORM

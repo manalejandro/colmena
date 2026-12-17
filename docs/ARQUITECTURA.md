@@ -1,4 +1,4 @@
-# Arquitectura de Colmena v2.0
+# Arquitectura de Colmena
 
 Documento de referencia para quien opera, audita o extiende el sistema.
 Complementa al `README.md` con el detalle interno de cada vértice, sus

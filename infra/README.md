@@ -1,4 +1,4 @@
-# Infraestructura Colmena v2.0
+# Infraestructura Colmena
 
 Artefactos declarativos que aterrizan los seis vértices en infraestructura real.
 La aplicación Node de `src/` implementa el mismo contrato en proceso; estos
@@ -45,13 +45,14 @@ son variables no secretas:
 export CLOUDFLARE_API_TOKEN=...                 # nunca se versiona
 export TF_VAR_cloudflare_account_id="$CLOUDFLARE_ACCOUNT_ID"
 export TF_VAR_cloudflare_zone_id="$CLOUDFLARE_ZONE_ID"
-# Opcional: si no se pasa zone_id, se descubre por nombre.
-export TF_VAR_cloudflare_zone_name="portal.ejemplo.es"
+export TF_VAR_cloudflare_zone_name="ejemplo.es"       # zona DNS / apex
+export TF_VAR_cloudflare_hostname="portal.ejemplo.es" # hostname público
 ```
 
 Si el token ya tiene acceso a la zona pero no se quiere dar permiso de listado,
 basta con pasar `cloudflare_zone_id`. Si se omite, `cloudflare_zones` descubre
-la zona por `cloudflare_zone_name`.
+la zona por `cloudflare_zone_name` (el apex, no el hostname). Las reglas WAF,
+el rate limiting y la asociación mTLS se aplican a `cloudflare_hostname`.
 
 Controles aplicados en el borde:
 
@@ -66,9 +67,10 @@ Controles aplicados en el borde:
 - **Superficies OOB**: `/admin/` y el host `colmena-oob.internal` responden 404
   en el borde público. El listener `9443` sigue siendo el único que expone el
   panel real y mantiene su mTLS estricto en NGINX.
-- **Fallback estático L2**: si el origen devuelve 502/503/504 en una ruta no
-  API, Cloudflare sirve una copia HTML inline con estado 503, `Retry-After: 60`
-  y `Cache-Control: public, max-age=60, immutable`.
+- **Fallback estático L2**: si el origen devuelve 502/503/504 o Cloudflare
+  genera un error 52x en una ruta no API, Cloudflare sirve una copia HTML
+  inline con estado 503, `Retry-After: 60` y
+  `Cache-Control: public, max-age=60, immutable`.
 - **Deny-by-default**: solo `/`, `/index.html`, `/healthz`, `/favicon.ico`,
   `/robots.txt`, `/api/`, `/assets/`, `/static/` y `/cdn-cgi/` están
   declarados; el resto responde 404.
@@ -83,6 +85,20 @@ formularios accionables. Cloudflare no expone un equivalente directo a
 `limit_conn`; ese límite de conexiones simultáneas y el PoW de aplicación
 permanecen en NGINX y en la aplicación. Terraform solo cubre los controles de
 borde documentados y no declara implementado el PoW.
+
+Dos avisos antes de aplicar:
+
+- **mTLS es inmediato.** Al asociar el hostname, cualquier cliente sin un
+  certificado válido recibirá `403` en `/api/v1/core/`. Emite y distribuye los
+  certificados antes de aplicar, o usa un `plan` controlado para revisar el
+  cambio.
+- **Los ajustes de zona son globales.** `ssl`, `min_tls_version`, HSTS, HTTP/3
+  y el resto de `cloudflare_zone_setting` afectan a todos los hostnames de
+  `cloudflare_zone_name`. Si la zona comparte otros servicios, revisa cada
+  ajuste antes de aplicarlo. HSTS con `preload` obliga a que todos los
+  subdominios servidos por HTTPS sean válidos; no lo actives si no puedes
+  garantizarlo. Las reglas WAF, de rate limiting, de cabeceras y la asociación
+  mTLS sí se limitan a `cloudflare_hostname`.
 
 ## Notas de seguridad
 

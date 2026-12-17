@@ -80,7 +80,8 @@ npm test -- tests/token-service.test.ts tests/policy-engine.test.ts
 | Acción `ISOLATE` | `colmena-guard.ts` | `403 ENJAMBRE_DETECTADO` y cuarentena de **IP y subred** durante `isolationSeconds`. |
 | Límites multinivel | `src/vertices/v4-friction/rate-limiter.ts` | Token bucket por IP, ASN y token, con coste distinto por ruta. |
 | Cuota de errores | `src/vertices/v4-friction/rate-limiter.ts` | Bloquea enumeración tras 20 errores 4xx por IP en 60 s. |
-| Borde | `infra/nginx/colmena.conf` | `limit_req` por IP, token y ASN; bots triviales reciben `429` con `Retry-After`, no `403`. |
+| Borde NGINX | `infra/nginx/colmena.conf` | `limit_req` por IP, token y ASN; bots triviales reciben `429` con `Retry-After`, no `403`. |
+| Borde Cloudflare | `infra/terraform/cloudflare.tf` | Rate limiting IP/token/ASN, fricción 429, mTLS de núcleo, cabeceras, fallback estático y deny-by-default. |
 
 ### Pruebas
 
@@ -129,7 +130,7 @@ npm run demo   # sección [9]: L2 bloquea escritura y rota claves
 | --- | --- | --- |
 | ¿Salto público → núcleo sin proxy? | **NO** | V1 + V2 + NetworkPolicy + NGINX mTLS |
 | ¿Credenciales estáticas o sin caducidad? | **NO** | Tokens HMAC ≤ 900 s, rotación y revocación |
-| ¿Fricción automática distribuida? | **SÍ** | V3 + V4 + NGINX rate limiting |
+| ¿Fricción automática distribuida? | **SÍ** | V3 + V4 + NGINX/Cloudflare rate limiting |
 | ¿Kill Switch fuera de banda? | **SÍ** | OOB API + trigger en disco + listener 9443 aislado |
 
 ## Riesgos residuales aceptados
@@ -140,9 +141,10 @@ Estos puntos no invalidan la auditoría, pero deben conocerse:
    comparten entre réplicas. En multi-réplica hay que externalizarlos.
 2. **WORM simulado.** La inmutabilidad local es lógica (rechazo de borrado); la
    garantía criptográfica real la aporta S3 Object Lock (`infra/terraform`).
-3. **mTLS delegado.** La aplicación confía en la cabecera de la pasarela. Si la
-   pasarela se compromete, la confianza se rompe; por eso el secreto de
-   pasarela debe rotarse y el acceso a NGINX auditarse.
+3. **mTLS delegado.** Cloudflare o NGINX validan el certificado y la aplicación
+   confía en la cabecera de la pasarela. Si la pasarela se compromete, la
+   confianza se rompe; por eso el secreto de pasarela debe rotarse y el acceso
+   al borde debe auditarse.
 4. **Auditoría local.** La cadena detecta manipulación, pero no impide el
    borrado del fichero completo. En producción debe replicarse a un almacén
    inmutable externo.

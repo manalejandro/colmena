@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — V2 Confianza Cero (POL-COL-02)
+# Colmena — V2 Confianza Cero (POL-COL-02)
 #
 # Política OPA de referencia. Es el mismo contrato que implementa
 # src/vertices/v2-zero-trust/policy-engine.ts:

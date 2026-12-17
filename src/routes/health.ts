@@ -9,7 +9,7 @@ export function healthRouter(services: ColmenaServices): Router {
     res.status(200).json({
       status: 'ok',
       service: 'colmena',
-      version: '2.0.0',
+      version: '1.0.0',
       killSwitchLevel: kill.level,
       killSwitchName: kill.name,
       uptimeSeconds: Math.round(process.uptime()),

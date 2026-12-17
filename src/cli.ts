@@ -9,7 +9,7 @@ import type { Zone } from './vertices/v1-isolation/isolation-manager.js';
 import type { KillLevel } from './vertices/v6-kill-switch/kill-switch.js';
 
 const HELP = `
-⬡ Colmena v2.0 — CLI de operación
+⬡ Colmena — CLI de operación
 
 Uso:
   npm run cli -- <comando> [opciones]

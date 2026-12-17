@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — Activación del modo estático de solo lectura (V6-L2)
+# Colmena — Activación del modo estático de solo lectura (V6-L2)
 #
 # Paso 2 del Kill Switch nivel 2: congela escrituras, formularios e
 # integraciones externas y redirige el tráfico público a una copia estática

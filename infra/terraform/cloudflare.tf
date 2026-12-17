@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Colmena v2.0 — Controles de borde Cloudflare (V4 + V6)
+# Colmena — Controles de borde Cloudflare (V4 + V6)
 #
 # Este fichero aterriza en el borde los mismos controles que
 # `infra/nginx/colmena.conf` aplica en origen:
@@ -32,9 +32,25 @@ variable "cloudflare_zone_id" {
 }
 
 variable "cloudflare_zone_name" {
-  description = "Hostname público de Colmena en Cloudflare."
+  description = "Zona DNS (normalmente el dominio apex) que contiene el hostname público."
+  type        = string
+  default     = "ejemplo.es"
+
+  validation {
+    condition     = length(trimspace(var.cloudflare_zone_name)) > 0
+    error_message = "cloudflare_zone_name no puede estar vacío."
+  }
+}
+
+variable "cloudflare_hostname" {
+  description = "Hostname público de Colmena dentro de la zona."
   type        = string
   default     = "portal.ejemplo.es"
+
+  validation {
+    condition     = length(trimspace(var.cloudflare_hostname)) > 0
+    error_message = "cloudflare_hostname no puede estar vacío."
+  }
 }
 
 variable "cloudflare_oob_hostname" {
@@ -77,8 +93,8 @@ data "cloudflare_zones" "colmena" {
 }
 
 locals {
-  zone_id   = var.cloudflare_zone_id != "" ? data.cloudflare_zone.colmena[0].id : data.cloudflare_zones.colmena[0].result[0].id
-  zone_name = var.cloudflare_zone_id != "" ? data.cloudflare_zone.colmena[0].name : data.cloudflare_zones.colmena[0].result[0].name
+  zone_id  = var.cloudflare_zone_id != "" ? data.cloudflare_zone.colmena[0].id : data.cloudflare_zones.colmena[0].result[0].id
+  hostname = var.cloudflare_hostname
 
   account_id = var.cloudflare_account_id != "" ? var.cloudflare_account_id : (
     var.cloudflare_zone_id != "" ? data.cloudflare_zone.colmena[0].account.id : data.cloudflare_zones.colmena[0].result[0].account.id
@@ -216,7 +232,7 @@ locals {
 
 resource "cloudflare_certificate_authorities_hostname_associations" "colmena" {
   zone_id             = local.zone_id
-  hostnames           = [local.zone_name]
+  hostnames           = [local.hostname]
   mtls_certificate_id = local.mtls_certificate_id
 }
 
@@ -236,7 +252,7 @@ resource "cloudflare_ruleset" "waf_custom" {
       enabled     = true
       action      = "block"
       expression  = <<-EOT
-        http.host eq "${local.zone_name}"
+        http.host eq "${local.hostname}"
         and starts_with(http.request.uri.path, "/api/")
         and (
           http.user_agent eq ""
@@ -270,7 +286,7 @@ resource "cloudflare_ruleset" "waf_custom" {
       enabled     = true
       action      = "block"
       expression  = <<-EOT
-        http.host eq "${local.zone_name}"
+        http.host eq "${local.hostname}"
         and starts_with(http.request.uri.path, "/api/v1/core/")
         and not cf.tls_client_auth.cert_verified
       EOT
@@ -292,7 +308,7 @@ resource "cloudflare_ruleset" "waf_custom" {
       enabled     = true
       action      = "block"
       expression  = <<-EOT
-        http.host eq "${local.zone_name}"
+        http.host eq "${local.hostname}"
         and (
           http.request.uri.path eq "/admin"
           or starts_with(http.request.uri.path, "/admin/")
@@ -328,7 +344,7 @@ resource "cloudflare_ruleset" "waf_custom" {
       enabled     = true
       action      = "block"
       expression  = <<-EOT
-        http.host eq "${local.zone_name}"
+        http.host eq "${local.hostname}"
         and not (
           http.request.uri.path eq "/"
           or http.request.uri.path eq "/index.html"
@@ -371,7 +387,7 @@ resource "cloudflare_ruleset" "rate_limits" {
       description = "5 r/s por IP en /api/"
       enabled     = true
       action      = "block"
-      expression  = "http.host eq \"${local.zone_name}\" and starts_with(http.request.uri.path, \"/api/\")"
+      expression  = "http.host eq \"${local.hostname}\" and starts_with(http.request.uri.path, \"/api/\")"
 
       ratelimit = {
         characteristics     = ["ip.src"]
@@ -390,7 +406,7 @@ resource "cloudflare_ruleset" "rate_limits" {
       enabled     = true
       action      = "block"
       expression  = <<-EOT
-        http.host eq "${local.zone_name}"
+        http.host eq "${local.hostname}"
         and starts_with(http.request.uri.path, "/api/")
         and len(http.request.headers["authorization"]) > 0
       EOT
@@ -413,7 +429,7 @@ resource "cloudflare_ruleset" "rate_limits" {
       description = "50 r/s por ASN en /api/"
       enabled     = true
       action      = "block"
-      expression  = "http.host eq \"${local.zone_name}\" and starts_with(http.request.uri.path, \"/api/\")"
+      expression  = "http.host eq \"${local.hostname}\" and starts_with(http.request.uri.path, \"/api/\")"
 
       ratelimit = {
         characteristics     = ["ip.src.asnum"]
@@ -439,10 +455,10 @@ resource "cloudflare_ruleset" "response_headers" {
   rules = [
     {
       ref         = "security_headers"
-      description = "Cabeceras de seguridad en toda respuesta"
+      description = "Cabeceras de seguridad en las respuestas de Colmena"
       enabled     = true
       action      = "rewrite"
-      expression  = "true"
+      expression  = "http.host eq \"${local.hostname}\""
 
       action_parameters = {
         headers = {
@@ -466,7 +482,7 @@ resource "cloudflare_ruleset" "response_headers" {
       description = "Fricción: indica cuándo reintentar"
       enabled     = true
       action      = "rewrite"
-      expression  = "http.response.code eq 429"
+      expression  = "http.host eq \"${local.hostname}\" and http.response.code eq 429"
 
       action_parameters = {
         headers = {
@@ -482,7 +498,7 @@ resource "cloudflare_ruleset" "response_headers" {
       description = "Copia estática inmutable y no cacheable más allá de 60 s"
       enabled     = true
       action      = "rewrite"
-      expression  = "http.host eq \"${local.zone_name}\" and http.response.code in {502 503 504} and not starts_with(http.request.uri.path, \"/api/\")"
+      expression  = "http.host eq \"${local.hostname}\" and http.response.code in {502 503 504 520 521 522 523 524 525 526} and not starts_with(http.request.uri.path, \"/api/\")"
 
       action_parameters = {
         headers = {
@@ -505,8 +521,9 @@ resource "cloudflare_ruleset" "response_headers" {
 }
 
 # --- Fallback estático (Kill Switch L2) ------------------------------------
-# Se activa cuando el origen devuelve 502/503/504 en rutas no-API. Cloudflare
-# sirve el HTML inline con estado 503 y las cabeceras de la regla anterior.
+# Se activa cuando el origen devuelve 502/503/504 o Cloudflare genera un error
+# 52x en rutas no-API. Cloudflare sirve el HTML inline con estado 503 y las
+# cabeceras de la regla anterior.
 resource "cloudflare_ruleset" "custom_errors" {
   zone_id = local.zone_id
   name    = "Colmena custom errors"
@@ -519,7 +536,7 @@ resource "cloudflare_ruleset" "custom_errors" {
       description = "Fallback estático inmutable para Kill Switch L2"
       enabled     = true
       action      = "serve_error"
-      expression  = "http.host eq \"${local.zone_name}\" and http.response.code in {502 503 504} and not starts_with(http.request.uri.path, \"/api/\")"
+      expression  = "http.host eq \"${local.hostname}\" and http.response.code in {502 503 504 520 521 522 523 524 525 526} and not starts_with(http.request.uri.path, \"/api/\")"
 
       action_parameters = {
         content      = local.static_fallback_html
@@ -534,6 +551,11 @@ resource "cloudflare_ruleset" "custom_errors" {
 output "cloudflare_zone_id" {
   value       = local.zone_id
   description = "Zona Cloudflare gestionada."
+}
+
+output "cloudflare_hostname" {
+  value       = local.hostname
+  description = "Hostname público protegido por el borde."
 }
 
 output "cloudflare_account_id" {
