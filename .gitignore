@@ -2,6 +2,9 @@ node_modules/
 dist/
 coverage/
 .env
+.terraform/
+*.tfstate
+*.tfstate.*
 var/
 backups/
 .colmena-demo/

@@ -9,6 +9,7 @@ ficheros son la capa de plataforma para producción.
 | `k8s/networkpolicy.yaml` | V1 | Deny-by-default, núcleo solo accesible por proxy de inspección, sandboxes sin egreso. |
 | `opa/colmena.rego` | V2 | mTLS, tokens ≤ 900 s, MFA, scopes y profundidad de delegación ≤ 3. |
 | `nginx/colmena.conf` | V4 + V6 | Rate limiting multinivel, fricción 429, mTLS de núcleo y fallback estático L2. |
+| `terraform/cloudflare.tf` | V4 + V6 | Rate limiting IP/token/ASN, fricción 429, mTLS de núcleo, cabeceras, fallback estático y deny-by-default en el borde. |
 | `terraform/worm.tf` | V5 | Object Lock COMPLIANCE, réplica offsite, KMS y rol de backup sin borrado. |
 
 ## Validación local
@@ -26,8 +27,62 @@ sudo nginx -t -c /etc/nginx/nginx.conf
 
 # Terraform
 terraform -chdir=infra/terraform init -backend=false
+terraform -chdir=infra/terraform fmt -check
 terraform -chdir=infra/terraform validate
 ```
+
+`terraform validate` no llama a Cloudflare ni a AWS: comprueba el esquema del
+proveedor y la configuración en local. El `plan` y el `apply` sí necesitan
+credenciales reales.
+
+## Cloudflare Terraform
+
+El bloque `terraform` de `worm.tf` declara los proveedores AWS y Cloudflare.
+`cloudflare.tf` solo recibe el token desde el entorno; los IDs de cuenta y zona
+son variables no secretas:
+
+```bash
+export CLOUDFLARE_API_TOKEN=...                 # nunca se versiona
+export TF_VAR_cloudflare_account_id="$CLOUDFLARE_ACCOUNT_ID"
+export TF_VAR_cloudflare_zone_id="$CLOUDFLARE_ZONE_ID"
+# Opcional: si no se pasa zone_id, se descubre por nombre.
+export TF_VAR_cloudflare_zone_name="portal.ejemplo.es"
+```
+
+Si el token ya tiene acceso a la zona pero no se quiere dar permiso de listado,
+basta con pasar `cloudflare_zone_id`. Si se omite, `cloudflare_zones` descubre
+la zona por `cloudflare_zone_name`.
+
+Controles aplicados en el borde:
+
+- **Rate limiting**: 5 r/s por IP, 20 r/s por `Authorization` y 50 r/s por ASN
+  sobre `/api/`, con respuesta 429 y `Retry-After`.
+- **Fricción**: los User-Agents triviales (`curl`, `wget`, `python-requests`,
+  `playwright`, etc.) reciben 429 en `/api/` en lugar de un 403 accionable.
+- **mTLS de núcleo**: `/api/v1/core/` exige
+  `cf.tls_client_auth.cert_verified`. La asociación de hostname usa la CA
+  gestionada por Cloudflare salvo que se aporte una CA BYOCA:
+  `TF_VAR_cloudflare_mtls_ca_pem` o `TF_VAR_cloudflare_mtls_certificate_id`.
+- **Superficies OOB**: `/admin/` y el host `colmena-oob.internal` responden 404
+  en el borde público. El listener `9443` sigue siendo el único que expone el
+  panel real y mantiene su mTLS estricto en NGINX.
+- **Fallback estático L2**: si el origen devuelve 502/503/504 en una ruta no
+  API, Cloudflare sirve una copia HTML inline con estado 503, `Retry-After: 60`
+  y `Cache-Control: public, max-age=60, immutable`.
+- **Deny-by-default**: solo `/`, `/index.html`, `/healthz`, `/favicon.ico`,
+  `/robots.txt`, `/api/`, `/assets/`, `/static/` y `/cdn-cgi/` están
+  declarados; el resto responde 404.
+- **Cabeceras**: HSTS (`max-age=63072000; includeSubDomains; preload`),
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP
+  `default-src 'self'; frame-ancestors 'none'` y `X-Content-Type-Options:
+  nosniff`.
+
+La copia estática es deliberadamente genérica: no revela si el corte es por
+Kill Switch, por caída del origen o por mantenimiento, y no ofrece enlaces ni
+formularios accionables. Cloudflare no expone un equivalente directo a
+`limit_conn`; ese límite de conexiones simultáneas y el PoW de aplicación
+permanecen en NGINX y en la aplicación. Terraform solo cubre los controles de
+borde documentados y no declara implementado el PoW.
 
 ## Notas de seguridad
 

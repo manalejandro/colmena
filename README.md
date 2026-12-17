@@ -183,10 +183,17 @@ Todas las variables están documentadas en `.env.example`. Las clave:
 - `infra/opa/colmena.rego` — V2: política equivalente al motor local.
 - `infra/nginx/colmena.conf` — V4 + V6: rate limiting, fricción 429, mTLS y
   fallback estático; `/admin/` solo existe en el listener OOB `9443`.
+- `infra/terraform/cloudflare.tf` — V4 + V6: rate limiting IP/token/ASN,
+  fricción 429, mTLS de núcleo, cabeceras de seguridad, fallback estático L2 y
+  deny-by-default en el borde.
 - `infra/terraform/worm.tf` — V5: S3 Object Lock en `COMPLIANCE`, réplica
   offsite y rol de backup sin permisos de borrado.
 
-Consulta `infra/README.md` para los comandos de validación.
+El proveedor Cloudflare toma el token de `CLOUDFLARE_API_TOKEN`. Los IDs de
+cuenta y zona se pasan como variables no secretas (`TF_VAR_cloudflare_account_id`
+y `TF_VAR_cloudflare_zone_id`) o se descubren por nombre; nunca se versionan
+credenciales. Consulta `infra/README.md` para los comandos de validación y el
+contrato de mTLS/fallback.
 
 ---
 
